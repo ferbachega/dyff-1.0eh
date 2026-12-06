@@ -70,6 +70,36 @@ def test_disulfide_cys_is_not_a_thiolate():
     assert m and m[0]["template"] == "CYX" and m[0]["junction"]["x:S"] == len(symbols) - 1
 
 
+def test_chi1_keep_residues_ser_lys_kept_thr_asp_dropped():
+    """ 2026-11-18: SER and LYS keep their own force-matched chi1(CA-CB) dihedral term
+        (CHI1_KEEP_RESIDUES) instead of falling back to the generic DYFF rule like every
+        other residue -- re-measured on the 7 metalloproteins from the 2026-11-08 chi1 fix
+        (DYFF_validation/LAB_NOTEBOOK.md): SER/LYS chi1 off-by->30deg drops (11/23->2/23,
+        6/41->3/41) when their term is kept, with no change to the big 2026-11-08 wins
+        (ASP/ILE/GLU/VAL). THR was tested the same way and excluded: its own fit is just as
+        malformed as ASP/ILE's (collapses to a single minimum), so keeping it makes no
+        difference either way -- not a CHI1_KEEP_RESIDUES case. """
+    lib = RL.load_library()
+    assert RL.CHI1_KEEP_RESIDUES == frozenset(("SER", "NSER", "CSER", "LYS", "NLYS", "CLYS"))
+
+    def chi1_key(t):
+        ca = next(k for k, a in enumerate(t["atoms"]) if a.get("role") == "CA")
+        cb = next(n for n in t["atoms"][ca]["neighbors"]
+                  if t["atoms"][n]["element"] != "H" and t["atoms"][n].get("role") not in ("N", "C"))
+        return "{}-{}".format(min(ca, cb), max(ca, cb))
+
+    for name, kept in (("SER", True), ("LYS", True), ("THR", False), ("ASP", False), ("ILE", False)):
+        t = lib["templates"][name]
+        symbols, neighbours = _residue_from_template(t)
+        family = t["family"]
+        matches, unmatched = RL.match_residues([("A:{}.1".format(family), family, list(range(len(symbols))))],
+                                                 symbols, neighbours, lib)
+        assert not unmatched and matches[0]["template"] == name, name
+        edits, charges = RL.library_edits(matches, lib)
+        present = chi1_key(t) in edits["dihedral_bonds"]
+        assert present == kept, "{}: chi1 term present={}, expected kept={}".format(name, present, kept)
+
+
 def test_crambin_plan():
     pytest.importorskip("pBabel")
     import contextlib, io, tempfile

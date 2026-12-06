@@ -17,6 +17,19 @@
 #     Transition metals (2026-10-13): geometry perceived from coordinates (pdynamo.metal_geometry), 175 new
 #            types from tmQM; metal Bond Radius of every metal type calibrated on tmQM with CM5 (DYFF_validation
 #            scripts/tmqm_calibrate.py, results/tmqm_calibration.json; the dyff-1.0 UFF metal radii included).
+#     S:Tet:+2:fs (2026-11-17): bridging sulfide of an inorganic Fe-S cluster core (pdynamo.dyff_prep's
+#            [2Fe-2S] support -- fraglib/reports/fraglib_status.md). NOT a resonance/charge variant of
+#            S:Tet:+2 (that label is a Cys thiolate bonded to one C and one metal): this atom has no C
+#            neighbour at all, only 2-3 metal neighbours, so it needed its own label to avoid colliding
+#            with that type's parameters.
+#              KNOWN PROBLEM -- Bond Angle (76.6 deg) was measured ONLY on a [2Fe-2S] rhombus (6LK1,
+#              0.90 A: Fe-S-Fe 76.0/77.3 deg). A [4Fe-4S] cubane's bridging Fe-S-Fe angle is narrower
+#              (~73-75 deg in the literature) and NOT the same chemistry -- do not reuse this type for
+#              a cubane without recalibrating Bond Angle first (dyff_prep.py raises instead of guessing;
+#              see _FE_S_CLUSTER_DEFAULTS). Effective Charge, Electronegativity and Torsion 2/3 are not
+#              independently fit either: copied from S:Tet:+2 as a placeholder (same element, divalent
+#              coordination), not validated against any reference Hessian the way the rest of this file's
+#              transition-metal types were.
 #
 # . Atom types copied from UFF and put into DYFF-1.0 format.
 #
@@ -103,6 +116,7 @@ Parameter Values:
     - [ "S:Tet:+4"    ,  16 , 1.049 , 103.20 ,  2.703 ,  6.928 ,  5.230 ,  2.025 ]
     - [ "S:Tet:+6"    ,  16 , 1.027 , 109.47 ,  2.703 ,  6.928 ,  5.230 ,  2.025 ]
     - [ "S:Tet::f"    ,  16 , 0.854 , 109.47 ,  2.703 ,  6.928 ,  5.230 ,  2.025 ]
+    - [ "S:Tet:+2:fs" ,  16 , 1.064 ,  76.60 ,  2.703 ,  6.928 ,  5.230 ,  2.025 ]   # . EasyHybrid, Fe-S cluster bridging S -- see header
     - [ "S:Tri"       ,  16 , 0.854 , 120.00 ,  2.703 ,  6.928 ,  5.230 ,  0.0   ]
     - [ "Cl"          ,  17 , 1.044 , 180.00 ,  2.348 ,  8.564 ,  5.230 ,  0.0   ]
     - [ "Ar:SPl:+4"   ,  18 , 1.032 ,  90.00 ,  0.300 ,  9.465 ,  5.230 ,  0.0   ]

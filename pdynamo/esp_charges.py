@@ -49,8 +49,23 @@ LEVELS = {
 # . GFN2-xTB levels: the potential of the xTB density on xtb's own vdW grid
 #   (xtb --esp). Fast, but not equivalent to the HF/6-31G* RESP of the AMBER
 #   force fields: differences of ~0.05 e on average and up to ~0.2 e per atom
-#   (tests of 2026-10-23). GFN1 was worse (up to 0.4 e) and is not offered.
-XTB_LEVELS = {"GFN2-xTB": None, "GFN2-xTB/ALPB(water)": "water"}
+#   (tests of 2026-10-23). GFN1 looked worse in that one-off per-atom-charge check
+#   (up to 0.4 e), but re-tested 2026-11-20 on the energetic metric that actually
+#   matters -- NCI Atlas dimer-energy balanced MAE, the full 6812-monomer set, not a
+#   handful of charges -- RESP-GFN1 (6.64, validation) comes out BEST of the xTB-based
+#   RESP options, ahead of RESP-GFN2 gas (6.86) and ALPB(water) (6.69), and close to
+#   the RESP-HF/6-31G* reference (6.60). The raw per-atom-charge deviation and the
+#   downstream dimer-energy error do not agree on which xTB level is "better" -- use
+#   the energy-based comparison (scripts/resp_nci_analyze.py in DYFF_validation), not
+#   the older charge-deviation note, when choosing a level.
+#   g-xTB (Grimme 2025, through tblite, xtb >= 6.7.1): --esp silently produces no
+#   xtb_esp.dat (exit code 0, no error) and CM5/Mulliken charges are not printed either
+#   -- this xtb release only wires g-xTB up for energies/gradients/Hessians, not ESP or
+#   population analysis. Listed here for completeness; xtb_potentials() will raise
+#   "xtb failed" (no xtb_esp.dat) if "g-xTB" is actually requested. Not usable for
+#   charges until xtb/tblite add --esp support for g-xTB.
+XTB_LEVELS = {"GFN2-xTB": None, "GFN2-xTB/ALPB(water)": "water", "GFN1-xTB": None, "g-xTB": None}
+XTB_GFN = {"GFN2-xTB": 2, "GFN2-xTB/ALPB(water)": 2, "GFN1-xTB": 1, "g-xTB": "gxtb"}
 for _name, _solvent in XTB_LEVELS.items():
     LEVELS[_name] = ("xtb", _solvent)
 DEFAULT_LEVEL = "HF/6-31G*"
@@ -344,8 +359,11 @@ def find_xtb():
     return None
 
 
-def xtb_potentials(Z, xyz, charge=0, multiplicity=1, solvent=None, log_dir=None):
-    """GFN2-xTB single point with --esp. Returns (energy kJ/mol, points A, phi a.u., dipole D)."""
+def xtb_potentials(Z, xyz, charge=0, multiplicity=1, solvent=None, log_dir=None, gfn=2):
+    """xTB single point with --esp. gfn = 0/1/2 (GFN-xTB) or "gxtb" (g-xTB through
+    tblite, xtb >= 6.7.1; gas phase only -- tblite has no implicit solvent, so a
+    `solvent` request is dropped for it, same restriction as seminario.xtb_hessian).
+    Returns (energy kJ/mol, points A, phi a.u., dipole D)."""
     import os
     import re
     import subprocess
@@ -359,8 +377,9 @@ def xtb_potentials(Z, xyz, charge=0, multiplicity=1, solvent=None, log_dir=None)
         handle.write("{}\n\n".format(len(Z)))
         for z, (x, y, w) in zip(Z, xyz):
             handle.write("{} {:.8f} {:.8f} {:.8f}\n".format(PeriodicTable.Symbol(int(z)), x, y, w))
-    command = [xtb, "mol.xyz", "--gfn", "2", "--chrg", str(int(charge)), "--uhf", str(int(multiplicity) - 1), "--esp"]
-    if solvent:
+    method = ["--gxtb"] if str(gfn).lower() in ("gxtb", "g-xtb") else ["--gfn", str(gfn)]
+    command = [xtb, "mol.xyz"] + method + ["--chrg", str(int(charge)), "--uhf", str(int(multiplicity) - 1), "--esp"]
+    if solvent and method[0] != "--gxtb":
         command += ["--alpb", solvent]
     env = dict(os.environ)
     env.setdefault("OMP_STACKSIZE", "1G")
@@ -476,7 +495,8 @@ def compute_esp_charges(Z, xyz, bonds=None, charge=0, multiplicity=1,
     if bonds is None:
         bonds = bonds_from_distances(Z, xyz)
     if LEVELS[level][0] == "xtb":
-        energy, points, phi, qc_dipole = xtb_potentials(Z, xyz, charge, multiplicity, LEVELS[level][1], log_dir=log_dir)
+        energy, points, phi, qc_dipole = xtb_potentials(Z, xyz, charge, multiplicity, LEVELS[level][1],
+                                                          log_dir=log_dir, gfn=XTB_GFN[level])
     else:
         points = vdw_surface_points(Z, xyz)
         engine = engine or ("orca" if find_orca() else "pdynamo")

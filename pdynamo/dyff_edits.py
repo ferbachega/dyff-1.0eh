@@ -210,7 +210,17 @@ class MMModelDYFFEdited ( MMModelDYFF ):
         pattern for most metals) or a metal with an unusual coordination
         (pdynamo/dyff_prep.type_overrides). pDynamo checks for untyped atoms inside
         MMAtomTyper.TypeAtoms, before any later substitution, so the typer is wrapped
-        for the duration of BuildModel. """
+        for the duration of BuildModel.
+
+        target.atomType_FromMol2 (2026-11-25, moved here from a patch to pdynamo3-eh's own
+        MMModel.BuildModel -- see mol2_dyff_types.py's header): a Tripos MOL2 atom type per
+        atom, set by pDynamo3's own MOL2 reader, OR synthesised by
+        apply_guanidinium_correction() or the Builder's manual "Atom Types" overrides
+        (pDynamo2EasyHybrid.session._apply_manual_atom_type_overrides) to reuse this exact
+        same substitution instead of a second mechanism. When present, every atom's type is
+        corrected by mol2_dyff_types.TriposMOL2AtomTypes the same way typeOverrides is, inside
+        the same wrapped TypeAtoms call -- so pdynamo3-eh's own BuildModel() needs no
+        DYFF-specific argument at all; this subclass is the only thing that knows about it. """
 
     _attributable = dict ( MMModelDYFF._attributable )
     _attributable.update ( { "parameterEdits" : None, "typeOverrides" : None, "highSpinAtoms" : None } )
@@ -218,7 +228,8 @@ class MMModelDYFFEdited ( MMModelDYFF ):
     def BuildModel ( self, target, *args, **kwargs ):
         self._preset_metal_geometry ( target )
         overrides = self.typeOverrides or { }
-        if not overrides:
+        tripos    = getattr ( target, "atomType_FromMol2", None )
+        if not overrides and not tripos:
             return super ( MMModelDYFFEdited, self ).BuildModel ( target, *args, **kwargs )
         import threading
         from pMolecule.MMModel.MMAtomTyper import MMAtomTyper
@@ -230,8 +241,17 @@ class MMModelDYFFEdited ( MMModelDYFF ):
                 untyped = set ( connectivity.atoms )
                 typer.TypeBySequence ( sequence, atom_types, atom_charges, untyped )
                 typer.TypeByPattern  ( connectivity, atom_types, atom_charges, untyped )
+                if tripos:
+                    from pdynamo import mol2_dyff_types as MOL2AtomTypesToDYFF
+                    tripos_table = MOL2AtomTypesToDYFF.TriposMOL2AtomTypes
+                    for atom in connectivity.atoms:
+                        mapped = tripos_table.get ( tripos[atom.index] ) if atom.index < len ( tripos ) else None
+                        if mapped and atom_types[atom.index] != mapped:
+                            atom_types[atom.index] = mapped
+                            untyped.discard ( atom )             # . may have been left untyped otherwise
                 for atom in list ( untyped ):
-                    label = overrides.get ( atom.index )
+                    value = overrides.get ( atom.index )
+                    label = value[1] if isinstance ( value, tuple ) else value
                     if label is None: continue
                     try:
                         known = typer.mmAtomTypes.GetItem ( label ) is not None
@@ -240,6 +260,22 @@ class MMModelDYFFEdited ( MMModelDYFF ):
                     if known:
                         atom_types[atom.index] = label
                         untyped.discard ( atom )
+                # . "force" overrides (2026-11-17, Fe-S cluster bridging sulfide): value =
+                #   ( "force", label ) wins even over an atom the pattern typer successfully
+                #   (but WRONGLY) matched on its own, unlike the untyped-only loop above. A
+                #   bridging sulfide (2 bonds, no carbon) matches the generic divalent-S
+                #   pattern exactly like a Cys thiolate does -- TypeByPattern has no notion of
+                #   "but its neighbours are both metals", so it is never left untyped for that
+                #   loop to catch (confirmed empirically: it was silently coming out as plain
+                #   "S:Tet:+2", not the dedicated "S:Tet:+2:fs", before this existed).
+                for atom in connectivity.atoms:
+                    value = overrides.get ( atom.index )
+                    if isinstance ( value, tuple ) and value[0] == "force":
+                        try:
+                            known = typer.mmAtomTypes.GetItem ( value[1] ) is not None
+                        except Exception:
+                            known = False
+                        if known: atom_types[atom.index] = value[1]
                 typer.CheckUntypedAtoms ( connectivity, untyped, log )
                 return ( atom_types, atom_charges )
             MMAtomTyper.TypeAtoms = type_atoms
@@ -376,13 +412,13 @@ def dyff_parameter_dir ( parameter_set = "dyff-1.0" ):
 
 
 def dyff_model ( parameter_set = "dyff-1.0", edits = None, type_overrides = None, high_spin_atoms = None ):
-    """ MMModelDYFF, or MMModelDYFFEdited when there are edits or type overrides (call
+    """ Always MMModelDYFFEdited (even with no edits/overrides at all: with none, it behaves
+        exactly like plain MMModelDYFF -- same factories, see ParameterFactories -- except it
+        also knows how to read target.atomType_FromMol2, see that class's own docstring; call
         applicable_edits() first when the edits may hold per-term values). """
     edits = { term: dict ( table ) for term, table in ( edits or { } ).items ( )
               if table and isinstance ( table, dict ) }
     name, root = dyff_parameter_set ( parameter_set )
-    if not edits and not type_overrides and name != EH_DYFF_SET:
-        return MMModelDYFF.WithParameterSet ( name, path = root )
     model = MMModelDYFFEdited.WithParameterSet ( name, path = root )
     model.parameterEdits = edits
     model.typeOverrides = { int ( k ): v for k, v in ( type_overrides or { } ).items ( ) }
@@ -543,13 +579,13 @@ def apply_guanidinium_correction ( system ):
     all yet, a separate, documented limitation -- see [[project_dyff_
     force_field_assignment]]).
 
-    This project's OWN existing patch to MMModel.BuildModel() (MMModel.py,
-    "Modified by Fernando Bachega ... September 11, 2024") already fixes
+    This project's OWN MMModelDYFFEdited.BuildModel() (above in this file; originally a patch
+    to pdynamo3-eh's own MMModel.BuildModel(), moved out of there on 2026-11-25) already fixes
     this EXACT class of mistyping for MOL2-imported systems, by
     overriding specific atoms' perceived types from `target.
     atomType_FromMol2` (a Tripos-type-string list only ever set by
-    pDynamo3's own MOL2 file reader) through pBabel.MOL2AtomTypesToDYFF.
-    TriposMOL2AtomTypes. Rather than touching that vendored code again,
+    pDynamo3's own MOL2 file reader) through mol2_dyff_types.
+    TriposMOL2AtomTypes. Rather than duplicating that logic again,
     this function reuses the EXACT SAME hook for Builder/PDB-derived
     systems too: it finds every guanidino carbon structurally (element +
     connectivity alone, not residue name -- works for arginine AND any

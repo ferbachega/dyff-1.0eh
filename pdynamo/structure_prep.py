@@ -237,8 +237,20 @@ def _infer_variant ( residue ):
     """ Protonation variant implied by the hydrogens already present, or
         None when the residue has no hydrogens (library default). """
     names = { n for ( n, z, _ ) in residue.atoms if z == 1 }
-    if not names: return None, "library default"
     name = residue.library_name
+    if name == "HIS" and not names:
+        # . no hydrogens in the input (the common case for an X-ray structure):
+        # pDynamo's own base HIS component (no variant requested) does not
+        # match tleap's default guess for a plain "HIS" residue name (HIE,
+        # proton on NE2 only) -- confirmed on a real tleap run (5P21,
+        # 2026-11-22): leaving r.variant None here left an extra HD1 in the
+        # built structure that tleap's HIE template does not have, FATAL-ing
+        # with "does not have a type" on three ordinary (non-metal-bound)
+        # histidines. Building "Epsilon Protonated" explicitly keeps the
+        # actual hydrogens in sync with the plain "HIS" name this residue
+        # keeps in the exported PDB.
+        return "Epsilon Protonated", "default (matches tleap's HIE guess for a plain HIS)"
+    if not names: return None, "library default"
     if name == "HIS":
         d, e = "HD1" in names, "HE2" in names
         if d and e: return "Doubly Protonated", "hydrogens in file"

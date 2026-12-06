@@ -1,5 +1,5 @@
 {
- "created": "2026-10-08",
+ "created": "2026-11-17",
  "source": "RCSB PDB (https://www.rcsb.org)",
  "entries": [
   {
@@ -379,7 +379,7 @@
     "SF4"
    ],
    "site_literature": "two [4Fe-4S] clusters, Cys4 each",
-   "why": "iron-sulfur clusters (cluster residues)",
+   "why": "iron-sulfur clusters (cluster residues) -- cubane, NOT built by dyff_prep yet",
    "title": "REFINED CRYSTAL STRUCTURE OF THE 2[4FE-4S] FERREDOXIN FROM CLOSTRIDIUM ACIDURICI AT 1.84 ANGSTROMS RESOLUTION",
    "method": "X-RAY DIFFRACTION",
    "resolution": 1.84,
@@ -453,6 +453,110 @@
    ],
    "expected_found": true,
    "file": "1FDN.pdb"
+  },
+  {
+   "id": "6LK1",
+   "protein": "Ferredoxin I, C. reinhardtii (0.90 A)",
+   "expected": [
+    "FES"
+   ],
+   "site_literature": "two [2Fe-2S] clusters (chains A/B), Cys2 per Fe",
+   "why": "iron-sulfur cluster core built as a unit (dyff_prep's Fe-S cluster support, 2026-11-17)",
+   "title": "ULTRAHIGH RESOLUTION X-RAY STRUCTURE OF FERREDOXIN I FROM C. REINHARDTII",
+   "method": "X-RAY DIFFRACTION",
+   "resolution": 0.9,
+   "models": 1,
+   "atoms_first_model": 1717,
+   "metal_sites": [
+    {
+     "metal": "FES A101",
+     "element": "FE",
+     "ligands": [
+      "CYS A38 SG",
+      "CYS A43 SG"
+     ],
+     "source": "LINK"
+    },
+    {
+     "metal": "FES A101",
+     "element": "FE",
+     "ligands": [
+      "CYS A46 SG",
+      "CYS A76 SG"
+     ],
+     "source": "LINK"
+    },
+    {
+     "metal": "FES B101",
+     "element": "FE",
+     "ligands": [
+      "CYS B38 SG",
+      "CYS B43 SG"
+     ],
+     "source": "LINK"
+    },
+    {
+     "metal": "FES B101",
+     "element": "FE",
+     "ligands": [
+      "CYS B46 SG",
+      "CYS B76 SG"
+     ],
+     "source": "LINK"
+    }
+   ],
+   "expected_found": true,
+   "file": "6LK1.pdb"
+  },
+  {
+   "id": "1IUA",
+   "protein": "HiPIP, T. tepidum, oxidized (0.80 A)",
+   "expected": [
+    "SF4"
+   ],
+   "site_literature": "one [4Fe-4S] cubane, Cys1 per Fe",
+   "why": "cubane variant of the Fe-S cluster support (2026-11-17, EXPERIMENTAL: charge/mult defaults and the bridging-S angle type are not independently validated for a cubane)",
+   "title": "ULTRA-HIGH RESOLUTION STRUCTURE OF HIPIP FROM THERMOCHROMATIUM TEPIDUM",
+   "method": "X-RAY DIFFRACTION",
+   "resolution": 0.8,
+   "models": 1,
+   "atoms_first_model": 765,
+   "metal_sites": [
+    {
+     "metal": "SF4 A84",
+     "element": "FE",
+     "ligands": [
+      "CYS A43 SG"
+     ],
+     "source": "LINK"
+    },
+    {
+     "metal": "SF4 A84",
+     "element": "FE",
+     "ligands": [
+      "CYS A46 SG"
+     ],
+     "source": "LINK"
+    },
+    {
+     "metal": "SF4 A84",
+     "element": "FE",
+     "ligands": [
+      "CYS A61 SG"
+     ],
+     "source": "LINK"
+    },
+    {
+     "metal": "SF4 A84",
+     "element": "FE",
+     "ligands": [
+      "CYS A75 SG"
+     ],
+     "source": "LINK"
+    }
+   ],
+   "expected_found": true,
+   "file": "1IUA.pdb"
   },
   {
    "id": "1A6M",

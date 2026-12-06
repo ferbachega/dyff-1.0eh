@@ -140,6 +140,23 @@ def match_residues ( residues, symbols, neighbours, library ):
     return matches, unmatched
 
 
+#  2026-11-18: SER and LYS keep their own force-matched chi1(CA-CB) term (CHI1_KEEP_RESIDUES
+#  below) instead of falling back to the generic rule like every other residue -- investigated
+#  because the 2026-11-08 global fallback measurably regresses SER/LYS chi1 (DYFF_validation
+#  /LAB_NOTEBOOK.md 2026-11-08, "residual, not pursued further"; re-measured 2026-11-18 on the
+#  same 7 proteins, chi1_selective_investigation.py in DYFF_validation/dyff_validation_Nov_17_2026
+#  /03_metals_tmqm_metalloproteins/: SER 11/23 -> 2/23 off by >30 deg, LYS 6/41 -> 3/41, aggregate
+#  over all residues 10.1% -> 8.0%, ASP/ILE/GLU/VAL -- the big 2026-11-08 wins -- unchanged). THR
+#  was tested the same way and excluded: its own force-matched term is just as badly conditioned
+#  as ASP/ILE (collapses to a single minimum at 0 deg, same failure class, confirmed in the
+#  original 2026-11-08 diagnosis), so keeping it gave zero difference (6/21 off, both ways) -- not
+#  a case where the "broken" term happens to help, unlike SER/LYS. Ruled out as the cause: the
+#  softened polar-H Lennard-Jones on SER's OG-H/LYS's NZ-H (tested isolated, with chi1 still
+#  dropped globally: aggregate 10.1%, i.e. no different from today's shipped behaviour) -- the
+#  fix is specifically about which chi1 TORSION term each residue uses, not the hydrogen's LJ.
+CHI1_KEEP_RESIDUES = frozenset ( ( "SER", "NSER", "CSER", "LYS", "NLYS", "CLYS" ) )
+
+
 def chi1_bond_refs ( t ):
     """ { "r:i", "r:j" } of the template's chi1 bond (CA -> the first side-chain heavy
         atom), or None (Gly, a template without a CA). 2026-11-08: that bond's
@@ -151,7 +168,9 @@ def chi1_bond_refs ( t ):
         rotamer (DYFF_validation/LAB_NOTEBOOK.md 2026-11-08). Falling back to DYFF's own
         generic rule for this one bond (letting the override simply not exist) measured
         better than every attempted repair, including a barrier-preserving pure 3-fold
-        projection and a ridge-regularised refit of the whole library. """
+        projection and a ridge-regularised refit of the whole library -- except for
+        CHI1_KEEP_RESIDUES (2026-11-18), where the force-matched term is not actually
+        malformed and the generic fallback is the worse of the two. """
     ca = next ( ( k for k, a in enumerate ( t["atoms"] ) if a.get ( "role" ) == "CA" ), None )
     if ca is None: return None
     cb = next ( ( n for n in t["atoms"][ca]["neighbors"]
@@ -164,11 +183,11 @@ def library_edits ( matches, library ):
     """ ( per-term DYFF edits in system indices, { atom: charge } ). Terms whose
         neighbour references are missing (chain ends) are left out; a term given
         by two residues is averaged. The chi1 (CA-CB) dihedral term of every template is
-        skipped (chi1_bond_refs). """
+        skipped (chi1_bond_refs), except for CHI1_KEEP_RESIDUES. """
     bonds, angles, torsions, charges = defaultdict ( list ), defaultdict ( list ), defaultdict ( list ), { }
     for m in matches:
         t = library["templates"][m["template"]]
-        chi1 = chi1_bond_refs ( t )
+        chi1 = None if m["template"] in CHI1_KEEP_RESIDUES else chi1_bond_refs ( t )
         def atom ( ref ):
             kind, key = ref.split ( ":" )
             return m["map"].get ( int ( key ) ) if kind == "r" else m["junction"].get ( ref )
@@ -533,7 +552,18 @@ def rest_parameters ( system, rest_atoms, solvent = "water", threads = 4, hessia
             for a, b, *_ in sub["bonds"]:
                 if ( a in cap ) != ( b in cap ): anchors.add ( b if a in cap else a )
             anchors = sorted ( anchors )
-            x_opt, h, _ = SM.xtb_hessian ( symbols, sub["coordinates"], charge = sub["charge"], threads = 1, solvent = solvent,
+            # . Fe-S cluster core (2026-11-17): implicit ALPB solvent destabilizes GFN2-xTB's
+            #   SCF for a mixed-valence multi-iron fragment during the --ohess geometry
+            #   optimization (tiny HOMO-LUMO gap, ~0.04 eV, even at the input geometry -- GFN-
+            #   xTB has no broken-symmetry treatment of the antiferromagnetic Fe-Fe coupling).
+            #   Confirmed empirically on 6LK1's [2Fe-2S] + 4 Cys fragment: "SCF not converged,
+            #   aborting" with --alpb water; normal termination in gas phase on the IDENTICAL
+            #   fragment/charge/multiplicity. Falls back to gas phase for THIS xtb call only,
+            #   regardless of the user's solvent choice; CM5 charges (rest_charges, a single
+            #   point, not a geometry optimization) are unaffected and keep the user's choice.
+            cluster_group = sum ( 1 for a in group if ( site_states.get ( a ) or { } ).get ( "model" ) == "cluster" ) >= 2
+            hessian_solvent = None if cluster_group else solvent
+            x_opt, h, _ = SM.xtb_hessian ( symbols, sub["coordinates"], charge = sub["charge"], threads = 1, solvent = hessian_solvent,
                                            multiplicity = multiplicity_of ( set ( group ) ), gfn = "gxtb" if method == "gxtb" else 2,
                                            log_dir = hdir, fixed = anchors )
             if hdir:
